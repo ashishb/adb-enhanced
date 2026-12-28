@@ -452,24 +452,16 @@ def _get_device_serials() -> list[str]:
     # Skip the first line, it says "List of devices attached"
     device_infos = result.stdout.split("\n")[1:]
 
-    if len(device_infos) == 0 or (
-            len(device_infos) == 1 and len(device_infos[0]) == 0):
-        return []
-
-    if len(device_infos) == 1:
-        device_serial = device_infos[0].split(" ")[0]
-        device_serials.append(device_serial)
-        return device_serials
-
     for device_info in device_infos:
-        if not device_info:
+        fields = device_info.split()
+        if not fields:
             continue
-        device_serial = device_info.split()[0]
-        if "unauthorized" in device_info:
+        device_serial = fields[0]
+        if len(fields) > 1 and fields[1] == "unauthorized":
             print_error(
                 f'Unlock Device "{device_serial}" and give USB debugging access to '
                 "this PC/Laptop by unlocking and reconnecting "
-                f'the device. More info about this device: "{" ".join(device_info.split()[1:])}"\n')
+                f'the device. More info about this device: "{" ".join(fields[1:])}"\n')
         else:
             device_serials.append(device_serial)
     return device_serials
