@@ -10,6 +10,9 @@ from typing import Any
 
 import pytest
 
+from adbe import adb_enhanced
+from adbe.adb_helper import CommandResult
+
 _SETTINGS_CMD_VERSION = 19
 # Deut overdraw mode was added in API 19
 _DEUT_ANDROID_VERSION = 19
@@ -322,6 +325,39 @@ def test_file_move3() -> None:
 
 def test_list_devices() -> None:
     _assert_success("devices")
+
+
+@pytest.mark.parametrize(("rows", "expected", "warned"), [
+    ("", [], []),
+    ("pixel-1 device product:pixel", ["pixel-1"], []),
+    ("pixel-1\tdevice", ["pixel-1"], []),
+    ("pixel-1 unauthorized usb:1", [], ["pixel-1"]),
+    ("pixel-1 unauthorized usb:1\npixel-2 device", ["pixel-2"], ["pixel-1"]),
+    ("pixel-1 device\npixel-2 device model:unauthorized_example", ["pixel-1", "pixel-2"], []),
+    ("unauthorized-name device\npixel-1 device", ["unauthorized-name", "pixel-1"], []),
+    ("pixel-1 unauthorized\npixel-2 unauthorized", [], ["pixel-1", "pixel-2"]),
+])
+def test_device_listing_status(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        rows: str, expected: list[str], warned: list[str]) -> None:
+    # execute_adb_command2 strips trailing blank lines before returning stdout.
+    output = "\n".join(filter(None, ["List of devices attached", rows]))
+    monkeypatch.setattr(
+        adb_enhanced, "execute_adb_command2", lambda _cmd: CommandResult(0, output, ""),
+    )
+    queried = []
+    monkeypatch.setattr(adb_enhanced, "_print_device_info", queried.append)
+    if expected:
+        adb_enhanced.handle_list_devices()
+    else:
+        with pytest.raises(SystemExit) as excinfo:
+            adb_enhanced.handle_list_devices()
+        assert excinfo.value.code == 1
+    assert queried == expected
+    messages = capsys.readouterr().out
+    for serial in warned:
+        assert f'Unlock Device "{serial}"' in messages
+    assert messages.count("Unlock Device") == len(warned)
 
 
 def test_list_top_activity() -> None:
